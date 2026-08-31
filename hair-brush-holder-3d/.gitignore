@@ -1,0 +1,9 @@
+output/
+*.stl
+*.3mf
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+*.log
+result.json

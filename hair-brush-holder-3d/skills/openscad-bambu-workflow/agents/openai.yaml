@@ -1,0 +1,3 @@
+interface:
+  display_name: "OpenSCAD & Bambu Workflow"
+  short_description: "Design and validate print-ready parametric models"

@@ -1,0 +1,11 @@
+[project]
+name = "hair-brush-holder-3d"
+version = "0.1.0"
+description = "Parametric protective backpack case for an Ergo ER43 hair brush"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+package = false
+

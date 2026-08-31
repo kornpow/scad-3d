@@ -1,0 +1,30 @@
+{
+  "slicer": "OrcaSlicer 2.4.2",
+  "printer": "Bambu Lab P1S 0.4 nozzle",
+  "filament": "Bambu PETG HF @BBL X1C",
+  "filament_max_volumetric_speed_mm3_s": 21,
+  "orientation": "upright",
+  "supports": false,
+  "brim": false,
+  "prime_tower": false,
+  "benchmarks": [
+    {
+      "layer_height_mm": 0.24,
+      "time_seconds": 7680,
+      "time": "2h 8m",
+      "filament_g": 74.92,
+      "filament_mm": 24333.05
+    },
+    {
+      "layer_height_mm": 0.28,
+      "time_seconds": 6720,
+      "time": "1h 52m",
+      "filament_g": 74.95,
+      "filament_mm": 24345.79
+    }
+  ],
+  "selection_rule": "Use 0.28 mm only when it is at least 10% faster than 0.24 mm.",
+  "selected_layer_height_mm": 0.28,
+  "selected_gcode": "output/slice/brush_case_slim_0.28mm.gcode",
+  "selected_3mf": "output/slice/brush_case_slim_0.28mm.3mf"
+}

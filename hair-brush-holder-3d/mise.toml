@@ -1,0 +1,78 @@
+[tools]
+python = "3.12"
+uv = "0.12.7"
+
+# OpenSCAD's official recent Linux x86_64 snapshot, checksum-verified by mise.
+# macOS uses the official snapshot cask below because the artifact is an app
+# bundle distributed in a DMG rather than a standalone executable.
+"http:openscad" = { version = "2026.08.30", os = ["linux/x64"], url = "https://files.openscad.org/snapshots/OpenSCAD-{{ version }}-x86_64.AppImage", checksum_url = "https://files.openscad.org/snapshots/OpenSCAD-{{ version }}-x86_64.AppImage.sha256", bin = "openscad" }
+
+[tools."http:orcaslicer"]
+version = "2.4.2"
+os = ["linux"]
+bin = "orca-slicer"
+
+[tools."http:orcaslicer".platforms]
+linux-x64 = { url = "https://github.com/OrcaSlicer/OrcaSlicer/releases/download/v2.4.2/OrcaSlicer_Linux_AppImage_Ubuntu2404_V2.4.2.AppImage" }
+linux-arm64 = { url = "https://github.com/OrcaSlicer/OrcaSlicer/releases/download/v2.4.2/OrcaSlicer_Linux_AppImage_Ubuntu2404_aarch64_V2.4.2.AppImage" }
+
+[bootstrap.packages]
+"brew-cask:openscad@snapshot" = { os = "macos", adopt = true }
+"brew-cask:orcaslicer" = { os = "macos", adopt = true }
+
+[tasks.setup]
+description = "Install/sync tools and prove OpenSCAD can render"
+run = [
+  "mise bootstrap packages apply",
+  "uv sync",
+  "uv run scripts/openscad_cli.py doctor",
+]
+
+[tasks.doctor]
+description = "Show the OpenSCAD command/version and run a render smoke test"
+run = "uv run scripts/openscad_cli.py doctor"
+
+[tasks.setup-slicer]
+description = "Install OrcaSlicer and verify its CLI without opening the GUI"
+run = [
+  "mise install",
+  "mise bootstrap packages apply",
+  "uv run scripts/slicer_cli.py doctor",
+]
+
+[tasks.slicer-doctor]
+description = "Show the discovered OrcaSlicer CLI and verify it responds"
+run = "uv run scripts/slicer_cli.py doctor"
+
+[tasks.render-fits]
+description = "Render and validate all bristle fit-test STLs"
+run = "uv run scripts/render_fit_tests.py"
+
+[tasks.render-case]
+description = "Render and validate the full brush-case concept STL"
+run = "uv run scripts/render_case.py"
+
+[tasks.render-options]
+description = "Render and validate both stand and slim brush-case STLs"
+run = [
+  "uv run scripts/render_case.py --variant stand",
+  "uv run scripts/render_case.py --variant slim",
+]
+
+[tasks.estimate-weights]
+description = "Estimate solid-equivalent PLA and PETG weights for both STLs"
+depends = ["render-options"]
+run = "uv run scripts/estimate_weights.py"
+
+[tasks.benchmark-vents]
+description = "Sweep slim vent candidates and retain the maximum-airflow valid mesh"
+run = "uv run scripts/benchmark_vents.py"
+
+[tasks.slice-slim]
+description = "Benchmark 0.24/0.28 mm and slice the winning slim PETG setup in Orca"
+depends = ["benchmark-vents"]
+run = "uv run scripts/slice_slim.py"
+
+[tasks.final-check]
+description = "Run geometry, fit, stand-regression, render, Orca, and weight checks"
+run = "uv run scripts/final_check.py"
