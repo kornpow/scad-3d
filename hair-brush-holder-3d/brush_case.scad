@@ -10,34 +10,36 @@ handle_diameter = 28.575;      // user measurement: handle
 
 // Estimated from two side-on photos scaled against the 292.1 mm overall length.
 // Replace with a direct measurement before the final full-length print.
-bristle_head_length = 130;
+bristle_head_length = slim_variant ? 146 : 130;
 handle_reference_length = 140;
 
 // Case fit
-chamber_clearance = slim_variant ? 1.0 : 2.0;
-retention_diameter = 59.5;     // medium coupon fit
+slim_fit_relief = 1.5;
+chamber_clearance = slim_variant ? 1.0 + slim_fit_relief : 2.0;
+retention_diameter = 59.5 + (slim_variant ? slim_fit_relief : 0);
 tip_retention_diameter = retention_diameter;
 tip_retention_length = 10;
 tip_transition = 10;
 retention_length = 10;
 retention_transition = 10;
 entry_lead_in = 5;
-locking_mouth_diameter = bristle_diameter - 2.0;
+locking_mouth_diameter = bristle_diameter - 2.0
+    + (slim_variant ? slim_fit_relief : 0);
 entry_flare = (locking_mouth_diameter - retention_diameter) / 2;
 warp_steps = 12;
 
 // FDM geometry
-wall_thickness = slim_variant ? 1.8 : 3.2;
-bottom_thickness = 4.0;
+wall_thickness = slim_variant ? 0.9 : 3.2;
+bottom_thickness = slim_variant ? 3.0 : 4.0;
 base_extra_diameter = slim_variant ? 0 : 34.0;
 base_edge_thickness = slim_variant ? 0 : 5.0;
 base_support_height = slim_variant ? 0 : 12.0;
 base_warp_steps = 16;
 tip_clearance = 3.0;
-vent_width = 3.5;
-vent_tracks = slim_variant ? 4 : 3;
-vent_helix_pitch = slim_variant ? 48 : 58;
-vent_dash_angle = slim_variant ? 32 : 28;
+vent_width = slim_variant ? 3.0 : 3.5;
+vent_tracks = slim_variant ? 20 : 3;
+vent_helix_pitch = slim_variant ? 340 : 58;
+vent_dash_angle = slim_variant ? 18 : 28;
 vent_min_ligament = slim_variant ? 4 : 0.5;
 vent_curve_steps = 7;
 vent_retention_margin = 6;
@@ -73,6 +75,13 @@ vent_mid_radius = (chamber_diameter + body_outer_diameter) / 4;
 vent_centerline_mm_per_degree = sqrt(
     pow(vent_mid_radius * PI / 180, 2)
     + pow(vent_rise_per_degree, 2));
+vent_overhang_angle = atan(
+    vent_rise_per_degree
+    / (vent_mid_radius * PI / 180));
+vent_track_ligament = 2 * vent_mid_radius
+    * sin(180 / vent_tracks)
+    * sin(vent_overhang_angle)
+    - vent_width;
 // A small curvature allowance keeps the straight-line edge clearance from
 // rounding below the requested ligament on the cylindrical surface.
 vent_gap_angle = slim_variant
@@ -94,10 +103,10 @@ function vent_track_dash_count(track) = slim_variant
         (vent_helix_angle_span - vent_dash_angle - vent_track_phase(track))
         / vent_dash_step_angle + 0.000001) + 1)
     : vent_dashes_per_track;
-vent_count = vent_track_dash_count(0)
-    + vent_track_dash_count(1)
-    + vent_track_dash_count(2)
-    + (vent_tracks > 3 ? vent_track_dash_count(3) : 0);
+function vent_count_sum(track = 0) = track >= vent_tracks
+    ? 0
+    : vent_track_dash_count(track) + vent_count_sum(track + 1);
+vent_count = vent_count_sum();
 vent_effective_ligament = sqrt(
     pow(2 * vent_mid_radius * sin(vent_gap_angle / 2), 2)
     + pow(vent_rise_per_degree * vent_gap_angle, 2))
@@ -146,6 +155,10 @@ assert(vent_top_solid_band >= entry_lead_in,
     "Top solid band must preserve the complete locking mouth lead-in.");
 assert(vent_effective_ligament + 0.001 >= vent_min_ligament,
     "Vent ligament is below the structural minimum.");
+assert(!slim_variant || vent_overhang_angle >= 55,
+    "Slim vents are too shallow to print without support.");
+assert(!slim_variant || vent_track_ligament >= vent_min_ligament,
+    "Adjacent slim vent tracks are too close together.");
 
 echo(str("CASE_METRICS ",
     "body_outer_diameter=", body_outer_diameter, " ",
@@ -171,6 +184,8 @@ echo(str("CASE_METRICS ",
     "vent_tracks=", vent_tracks, " ",
     "vent_helix_pitch=", vent_helix_pitch, " ",
     "vent_dash_angle=", vent_dash_angle, " ",
+    "vent_overhang_angle=", vent_overhang_angle, " ",
+    "vent_track_ligament=", vent_track_ligament, " ",
     "vent_top_solid_band=", vent_top_solid_band, " ",
     "tip_clearance=", tip_clearance));
 
@@ -230,7 +245,9 @@ module radial_vent_hole(angle, z) {
 
 module curved_vent_dash(track, dash) {
     // Offset each track by a fraction of one dash repeat so neighboring
-    // openings do not align into a weak circumferential row.
+    // openings do not align into a weak circumferential row. Slim dashes rise
+    // at least 55 degrees, leaving only a slot-width bridge at each rounded
+    // cap instead of a long unsupported roof.
     dash_start = dash * vent_dash_step_angle + vent_track_phase(track);
     track_offset = track * 360 / vent_tracks;
 

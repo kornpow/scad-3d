@@ -18,10 +18,20 @@ ROOT = Path(__file__).resolve().parents[1]
 STL = ROOT / "output" / "brush_case_slim.stl"
 OUTPUT = ROOT / "output" / "slice"
 REPORT = ROOT / "reports" / "slim_slice_benchmark.json"
-PRESET = ROOT / "presets" / "Hair Brush Holder PETG @BBL P1S 0.4 nozzle.json"
 RESOURCE_ROOT = Path("/Applications/OrcaSlicer.app/Contents/Resources/profiles/BBL")
 MACHINE_NAME = "Bambu Lab P1S 0.4 nozzle"
-FILAMENT_NAME = "Bambu PETG HF @BBL X1C"
+MATERIALS = {
+    "petg": {
+        "preset": ROOT / "presets" / "Hair Brush Holder PETG @BBL P1S 0.4 nozzle.json",
+        "filament": "Bambu PETG HF @BBL X1C",
+        "label": "PETG",
+    },
+    "pla": {
+        "preset": ROOT / "presets" / "Hair Brush Holder PLA @BBL P1S 0.4 nozzle.json",
+        "filament": "Bambu PLA Basic @BBL X1C",
+        "label": "PLA",
+    },
+}
 PROCESS_BASES = {
     0.24: "0.24mm Draft @BBL X1C",
     0.28: "0.28mm Extra Draft @BBL X1C",
@@ -54,20 +64,56 @@ def flatten_profile(name: str, index: dict[str, Path]) -> dict:
     return merged
 
 
-def run_slice(layer_height: float, index: dict[str, Path], directory: Path) -> dict:
-    custom = json.loads(PRESET.read_text())
+def maximum_vent_bridge_span(content: str) -> float:
+    """Measure straight extrusion moves Orca classifies as external bridges."""
+    x = y = 0.0
+    feature = ""
+    maximum = 0.0
+    for line in content.splitlines():
+        if line.startswith("; FEATURE:"):
+            feature = line.split(":", 1)[1].strip()
+            continue
+        if not line.startswith(("G0", "G1", "G2", "G3")):
+            continue
+        values = {
+            key: float(value)
+            for key, value in re.findall(
+                r"([XYE])(-?(?:\d+(?:\.\d*)?|\.\d+))", line
+            )
+        }
+        next_x = values.get("X", x)
+        next_y = values.get("Y", y)
+        if (
+            feature == "Bridge"
+            and line.startswith("G1")
+            and values.get("E", 0) > 0
+        ):
+            maximum = max(maximum, ((next_x - x) ** 2 + (next_y - y) ** 2) ** 0.5)
+        x, y = next_x, next_y
+    return maximum
+
+
+def run_slice(
+    layer_height: float,
+    index: dict[str, Path],
+    directory: Path,
+    material_key: str = "petg",
+) -> dict:
+    material = MATERIALS[material_key]
+    custom = json.loads(material["preset"].read_text())
     process = flatten_profile(PROCESS_BASES[layer_height], index)
     process.update({key: value for key, value in custom.items() if key != "inherits"})
     process["layer_height"] = str(layer_height)
-    process["name"] = f"Hair Brush Holder PETG {layer_height:.2f} benchmark"
+    process["name"] = f"Hair Brush Holder {material['label']} {layer_height:.2f} benchmark"
     process["print_settings_id"] = process["name"]
     process["curr_bed_type"] = "Textured PEI Plate"
     machine = flatten_profile(MACHINE_NAME, index)
-    filament = flatten_profile(FILAMENT_NAME, index)
-    if float(filament["filament_max_volumetric_speed"][0]) != 21:
-        raise RuntimeError("Bambu PETG HF volumetric limit is no longer 21 mm^3/s")
+    filament = flatten_profile(material["filament"], index)
+    volumetric_limit = float(filament["filament_max_volumetric_speed"][0])
+    if volumetric_limit <= 0:
+        raise RuntimeError(f"{material['filament']} has no positive volumetric limit")
 
-    layer_dir = directory / f"{layer_height:.2f}"
+    layer_dir = directory / material_key / f"{layer_height:.2f}"
     layer_dir.mkdir(parents=True)
     paths = {}
     for kind, data in (("machine", machine), ("process", process), ("filament", filament)):
@@ -128,14 +174,23 @@ def run_slice(layer_height: float, index: dict[str, Path], directory: Path) -> d
         time_text = f"{minutes // 60}h {minutes % 60}m"
     if time_seconds <= 0:
         raise RuntimeError("Orca reported a zero print time")
-    if "support" in content.lower() and re.search(r"; support material = [^0]", content.lower()):
-        raise RuntimeError("unexpected support material in sliced output")
+    if "; enable_support = 0" not in content:
+        raise RuntimeError("sliced output does not explicitly disable supports")
+    maximum_bridge_span = maximum_vent_bridge_span(content)
+    if maximum_bridge_span > 5:
+        raise RuntimeError(
+            f"vent bridge span {maximum_bridge_span:.2f} mm exceeds the 5 mm support-free limit"
+        )
     return {
         "layer_height_mm": layer_height,
         "time_seconds": time_seconds,
         "time": time_text,
         "filament_g": float(weight_match.group(1)),
         "filament_mm": float(length_match.group(1)),
+        "material": material["label"],
+        "filament_profile": material["filament"],
+        "filament_max_volumetric_speed_mm3_s": volumetric_limit,
+        "maximum_vent_bridge_span_mm": round(maximum_bridge_span, 3),
         "gcode": gcode,
         "process": paths["process"],
         "machine": paths["machine"],
@@ -149,10 +204,11 @@ def main() -> None:
     index = profile_index()
     with tempfile.TemporaryDirectory(prefix="brush-orca-") as temporary:
         temp = Path(temporary)
-        results = [run_slice(layer, index, temp) for layer in PROCESS_BASES]
+        results = [run_slice(layer, index, temp, "petg") for layer in PROCESS_BASES]
         by_layer = {result["layer_height_mm"]: result for result in results}
         faster = by_layer[0.28]["time_seconds"] <= by_layer[0.24]["time_seconds"] * 0.90
         winner = by_layer[0.28] if faster else by_layer[0.24]
+        pla_result = run_slice(0.28, index, temp, "pla")
         OUTPUT.mkdir(parents=True, exist_ok=True)
         for old in OUTPUT.glob("brush_case_slim*"):
             old.unlink()
@@ -177,13 +233,34 @@ def main() -> None:
             if missing_members or archive.testzip() is not None:
                 raise RuntimeError(f"invalid Orca 3MF container; missing {sorted(missing_members)}")
 
+        pla_gcode_target = OUTPUT / "brush_case_slim_pla_0.28mm.gcode"
+        shutil.copy2(pla_result["gcode"], pla_gcode_target)
+        pla_project_target = OUTPUT / "brush_case_slim_pla_0.28mm.3mf"
+        pla_export_command = [
+            find_orca_command(),
+            "--load-settings", f"{pla_result['process']};{pla_result['machine']}",
+            "--load-filaments", str(pla_result["filament"]),
+            "--arrange", "1",
+            "--export-3mf", str(pla_project_target),
+            str(STL),
+        ]
+        pla_exported = subprocess.run(
+            pla_export_command, text=True, capture_output=True, check=False, timeout=300
+        )
+        if pla_exported.returncode != 0 or not pla_project_target.is_file():
+            raise RuntimeError(pla_exported.stderr or pla_exported.stdout or "Orca PLA 3MF export failed")
+        with zipfile.ZipFile(pla_project_target) as archive:
+            missing_members = required_3mf_members - set(archive.namelist())
+            if missing_members or archive.testzip() is not None:
+                raise RuntimeError(f"invalid Orca PLA 3MF container; missing {sorted(missing_members)}")
+
         serializable = []
         for result in results:
             serializable.append({key: value for key, value in result.items() if key not in {"gcode", "process", "machine", "filament"}})
         report = {
             "slicer": "OrcaSlicer 2.4.2",
             "printer": MACHINE_NAME,
-            "filament": FILAMENT_NAME,
+            "filament": MATERIALS["petg"]["filament"],
             "filament_max_volumetric_speed_mm3_s": 21,
             "orientation": "upright",
             "supports": False,
@@ -194,12 +271,21 @@ def main() -> None:
             "selected_layer_height_mm": winner["layer_height_mm"],
             "selected_gcode": str(gcode_target.relative_to(ROOT)),
             "selected_3mf": str(project_target.relative_to(ROOT)),
+            "pla_profile": {
+                **{
+                    key: value for key, value in pla_result.items()
+                    if key not in {"gcode", "process", "machine", "filament"}
+                },
+                "gcode": str(pla_gcode_target.relative_to(ROOT)),
+                "project_3mf": str(pla_project_target.relative_to(ROOT)),
+            },
         }
         REPORT.parent.mkdir(exist_ok=True)
         REPORT.write_text(json.dumps(report, indent=2) + "\n")
 
     print(" | ".join(f"{r['layer_height_mm']:.2f} mm: {r['time']}, {r['filament_g']:.1f} g" for r in results))
     print(f"selected {winner['layer_height_mm']:.2f} mm; G-code and 3MF passed")
+    print(f"PLA 0.28 mm: {pla_result['time']}, {pla_result['filament_g']:.1f} g; G-code and 3MF passed")
 
 
 if __name__ == "__main__":

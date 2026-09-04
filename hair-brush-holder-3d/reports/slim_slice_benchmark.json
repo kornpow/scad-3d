@@ -10,21 +10,42 @@
   "benchmarks": [
     {
       "layer_height_mm": 0.24,
-      "time_seconds": 7680,
-      "time": "2h 8m",
-      "filament_g": 74.92,
-      "filament_mm": 24333.05
+      "time_seconds": 8400,
+      "time": "2h 20m",
+      "filament_g": 46.64,
+      "filament_mm": 15150.05,
+      "material": "PETG",
+      "filament_profile": "Bambu PETG HF @BBL X1C",
+      "filament_max_volumetric_speed_mm3_s": 21.0,
+      "maximum_vent_bridge_span_mm": 4.121
     },
     {
       "layer_height_mm": 0.28,
-      "time_seconds": 6720,
-      "time": "1h 52m",
-      "filament_g": 74.95,
-      "filament_mm": 24345.79
+      "time_seconds": 7320,
+      "time": "2h 2m",
+      "filament_g": 46.75,
+      "filament_mm": 15184.5,
+      "material": "PETG",
+      "filament_profile": "Bambu PETG HF @BBL X1C",
+      "filament_max_volumetric_speed_mm3_s": 21.0,
+      "maximum_vent_bridge_span_mm": 4.247
     }
   ],
   "selection_rule": "Use 0.28 mm only when it is at least 10% faster than 0.24 mm.",
   "selected_layer_height_mm": 0.28,
   "selected_gcode": "output/slice/brush_case_slim_0.28mm.gcode",
-  "selected_3mf": "output/slice/brush_case_slim_0.28mm.3mf"
+  "selected_3mf": "output/slice/brush_case_slim_0.28mm.3mf",
+  "pla_profile": {
+    "layer_height_mm": 0.28,
+    "time_seconds": 5220,
+    "time": "1h 27m",
+    "filament_g": 47.47,
+    "filament_mm": 15663.01,
+    "material": "PLA",
+    "filament_profile": "Bambu PLA Basic @BBL X1C",
+    "filament_max_volumetric_speed_mm3_s": 21.0,
+    "maximum_vent_bridge_span_mm": 4.247,
+    "gcode": "output/slice/brush_case_slim_pla_0.28mm.gcode",
+    "project_3mf": "output/slice/brush_case_slim_pla_0.28mm.3mf"
+  }
 }

@@ -38,7 +38,7 @@ def run_script(name: str, *arguments: str) -> None:
 def verify_fit_variants() -> None:
     command, _ = find_openscad_command()
     cases = (
-        ("default", 130, 59.5),
+        ("default", 146, 61.0),
         ("100mm_firm", 100, 57.5),
         ("160mm_gentle", 160, 61.5),
     )
@@ -88,39 +88,53 @@ def main() -> None:
 
     vent_report = json.loads((REPORTS / "slim_vent_benchmark.json").read_text())
     slice_report = json.loads((REPORTS / "slim_slice_benchmark.json").read_text())
-    preset = json.loads(
+    petg_preset = json.loads(
         (ROOT / "presets" / "Hair Brush Holder PETG @BBL P1S 0.4 nozzle.json").read_text()
     )
+    pla_preset = json.loads(
+        (ROOT / "presets" / "Hair Brush Holder PLA @BBL P1S 0.4 nozzle.json").read_text()
+    )
     selected_layer = float(slice_report["selected_layer_height_mm"])
-    if float(preset["layer_height"]) != selected_layer:
+    if float(petg_preset["layer_height"]) != selected_layer:
         raise RuntimeError("checked-in Orca preset does not match the benchmark winner")
+    if float(pla_preset["layer_height"]) != 0.28:
+        raise RuntimeError("checked-in PLA preset is not the validated 0.28 mm profile")
+    if petg_preset["wall_loops"] != "2" or pla_preset["wall_loops"] != "2":
+        raise RuntimeError("material presets do not match the two-wall slim shell")
     benchmarks = {float(item["layer_height_mm"]): item for item in slice_report["benchmarks"]}
     if selected_layer == 0.28 and benchmarks[0.28]["time_seconds"] > benchmarks[0.24]["time_seconds"] * 0.90:
         raise RuntimeError("0.28 mm selection does not satisfy the 10% speed threshold")
 
     winner = vent_report["winner"]
     selected = benchmarks[selected_layer]
+    pla = slice_report["pla_profile"]
     slim = OUTPUT / "brush_case_slim.stl"
     solid_petg_g = mesh_volume_mm3(slim) / 1000 * DENSITIES_G_CM3["Bambu PETG HF"]
-    report = f"""# Final slim PETG report
+    report = f"""# Final slim print report
 
-Validated for an upright Bambu Lab P1S print with a 0.4 mm nozzle, Bambu PETG HF, and a textured PEI plate.
+Validated for upright Bambu Lab P1S prints with a 0.4 mm nozzle, a textured PEI plate, and the tested Bambu PETG HF or PLA Basic filament profile.
 
 | Result | Value |
 |---|---:|
-| Outside diameter | 68.1 mm |
-| Wall | 1.8 mm / four 0.45 mm Arachne walls |
+| Overall height | 152.0 mm |
+| Outside diameter | 67.8 mm |
+| Comb path | 66.0 mm chamber / 61.0 mm grip waists / 63.0 mm mouth |
+| Wall | 0.9 mm / two 0.45 mm Arachne walls |
+| Closed base | 3.0 mm |
 | Airflow opening | {winner['airflow_area_mm2']:.0f} mm² ({winner['vent_region_open_ratio']:.1%} of ventilated wall) |
-| Minimum vent ligament | {winner['effective_ligament_mm']:.2f} mm |
-| Vent winner | four staggered tracks, {winner['width_mm']:.1f} mm width, {winner['pitch_mm']:.0f} mm pitch, 32° curved dashes |
+| Minimum vent ligament | {winner['effective_ligament_mm']:.2f} mm end / {winner['track_ligament_mm']:.2f} mm between tracks |
+| Vent winner | 20 staggered tracks, {winner['width_mm']:.1f} mm width, {winner['pitch_mm']:.0f} mm pitch, 18° curved dashes at {winner['overhang_angle_deg']:.1f}° rise |
+| Maximum Orca vent bridge | {selected['maximum_vent_bridge_span_mm']:.2f} mm |
 | Solid top crown | 10.0 mm |
 | Sliced PETG weight | {selected['filament_g']:.1f} g |
+| Sliced PLA weight | {pla['filament_g']:.1f} g |
 | Solid-equivalent PETG weight | {solid_petg_g:.1f} g |
-| Orca estimated print time | {selected['time']} |
+| Orca PETG estimated time | {selected['time']} |
+| Orca PLA estimated time | {pla['time']} |
 | Selected layer height | {selected_layer:.2f} mm |
-| Process | 4 walls, 4 top/bottom layers, 15% gyroid, 21 mm³/s filament limit |
+| Process | 2 walls, 4 top/bottom layers, 15% gyroid, material profile volumetric limit |
 
-Geometry checks passed: manifold STL, Z=0, closed 4 mm bottom, 68.1 mm diameter, 6 mm lower-transition clearance, exact 10 mm crown, rigid-core clearance, and unchanged mouth/tip retention. The default, 100 mm/firm, and 160 mm/gentle variants passed; the stand STL remained byte-identical. Orca generated valid G-code and 3MF without supports, brim, ironing, or prime tower.
+Geometry checks passed: manifold STL, Z=0, closed 3 mm slim bottom, 67.8 mm diameter, 6 mm lower-transition clearance, exact 10 mm crown, rigid-core clearance, and the relieved mouth/tip retention. The default, 100 mm/firm, and 160 mm/gentle variants passed; the stand STL remained byte-identical with its original 4 mm base. Orca generated valid PETG and PLA G-code/3MF with supports disabled and no vent bridge longer than 5 mm. Brim, ironing, and prime tower remain disabled.
 
 Physical bristle fit, pull force, PETG creep, and backpack crush resistance still require one final printed verification.
 """

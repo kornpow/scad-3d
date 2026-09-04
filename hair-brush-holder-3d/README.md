@@ -44,11 +44,12 @@ Apply a measured head length and the preferred fit-coupon result without
 editing source:
 
 ```sh
-mise run render-case --head-length 130 --retention-diameter 59.5
+mise run render-case --variant slim --head-length 146 --retention-diameter 61.0
 ```
 
-Supported retention diameters are 61.5 mm (gentle), 59.5 mm (medium), and
-57.5 mm (firm). The same overrides are applied to the STL and inspection views.
+Supported retention diameters are 61.5 mm (gentle), 61.0 mm (relieved slim
+default), 59.5 mm (medium), and 57.5 mm (firm). The same overrides are applied
+to the STL and inspection views.
 
 Generate and validate both exterior options together with:
 
@@ -59,9 +60,9 @@ mise run render-options
 - `brush_case_stand.stl` has the robust 71.9 mm body and 105.9 mm warped
   standing footprint.
 - `brush_case_slim.stl` keeps the closed bottom and retention geometry,
-  removes the standing footprint, and reduces the exterior to 68.1 mm using
-  1 mm chamber clearance and 1.8 mm walls. Its denser four-track spiral is
-  optimized independently; the stand geometry remains unchanged.
+  removes the standing footprint, and uses a 67.8 mm exterior around a 66.0 mm
+  chamber with two 0.45 mm walls and a 3 mm closed base. Its steep support-free vents are optimized
+  independently; the stand geometry remains unchanged.
 
 Re-render both options and estimate their solid-equivalent PLA/PETG weights:
 
@@ -111,19 +112,23 @@ color in the slicer.
 
 ## Bambu P1S print profile
 
-An Orca-native single-material P1S/0.4 mm process preset is included at
-[`presets/Hair Brush Holder PETG @BBL P1S 0.4 nozzle.json`](presets/Hair%20Brush%20Holder%20PETG%20%40BBL%20P1S%200.4%20nozzle.json).
-Import the JSON and choose **Hair Brush Holder — PETG Fast Strength @BBL P1S
-0.4 nozzle** as the process preset.
+Orca-native single-material P1S/0.4 mm process presets are included for both
+PETG and PLA:
 
-The preset inherits Bambu's current 0.24 mm draft process and overrides the
+- [`Hair Brush Holder PETG`](presets/Hair%20Brush%20Holder%20PETG%20%40BBL%20P1S%200.4%20nozzle.json)
+- [`Hair Brush Holder PLA`](presets/Hair%20Brush%20Holder%20PLA%20%40BBL%20P1S%200.4%20nozzle.json)
+
+Import the desired JSON and select the matching PETG or PLA process preset.
+
+The presets inherit Bambu's current 0.28 mm extra-draft process and override the
 settings important to this upright functional part:
 
 - P1S with a 0.4 mm nozzle and benchmark-selected 0.28 mm layers
-- four 0.45 mm Arachne walls matching the 1.8 mm shell
+- two 0.45 mm Arachne walls matching the 0.9 mm shell
 - four top/bottom layers and 15% gyroid infill
 - 120/200/160/220/35 mm/s outer/inner/solid/sparse/bridge speeds
-- the PETG profile's 21 mm³/s volumetric limit
+- each selected filament profile's volumetric limit (21 mm³/s for the tested
+  Bambu PETG HF and PLA Basic profiles)
 - supports, brim, and prime tower disabled
 
 Select the filament profile separately. PETG is a good starting material for a
@@ -147,12 +152,12 @@ official AppImages through mise's HTTP backend. Repeat the non-mutating smoke
 test with `mise run slicer-doctor`. Keep Bambu Studio for the final sliced
 Preview, device/AMS synchronization, and sending the job to the P1S.
 
-Sweep the six slim ventilation candidates and retain only the maximum-airflow
+Sweep the six self-supporting slim ventilation candidates and retain only the maximum-airflow
 valid STL with `mise run benchmark-vents`. Run `mise run slice-slim` to compare
-0.24 and 0.28 mm on the real mesh and generate the selected G-code/3MF. The
-0.28 mm result is 12.5% faster (1 h 52 m versus 2 h 08 m), so it satisfies the
-10% selection threshold. `mise run final-check` repeats all geometry, fit,
-stand-regression, render, slicer, and weight checks and updates
+0.24 and 0.28 mm PETG on the real mesh, validate the PLA profile, and generate
+G-code/3MF for both materials. The current estimates are 1 h 55 m / 45.6 g for
+PETG and 1 h 22 m / 46.3 g for PLA at 0.28 mm. `mise run final-check` repeats
+all geometry, fit, stand-regression, render, slicer, and weight checks and updates
 [`FINAL_REPORT.md`](FINAL_REPORT.md).
 
 ## Full case concept
@@ -160,9 +165,10 @@ stand-regression, render, slicer, and weight checks and updates
 `brush_case.scad` uses a smooth double-waist interior. The wall bows inward to
 grip the bristles near the open handle-side end, opens into a roomy ventilated
 middle chamber, then bows inward again to grip the bristles near the closed tip
-end. The 61.5 mm re-entrant mouth closes over the relaxed bristle envelope, so
-the bristles expand beneath the upper collar and resist being pulled back out.
-This is a friction capture rather than a rigid snap latch.
+end. On the revised slim case, the 63.0 mm re-entrant mouth closes lightly over
+the 63.5 mm relaxed bristle envelope, so the bristles expand beneath the upper
+collar and resist being pulled back out. This is a light friction capture rather
+than a rigid snap latch.
 
 The backpack shell has 3.2 mm walls and a solid 4 mm bottom. Its 71.9 mm body
 widens to a 105.9 mm footprint with a 5 mm-thick outer edge. Above that edge, a
@@ -171,23 +177,29 @@ making the loaded holder more substantial and less likely to tip when stood
 upright. Actual standing stability still depends on the brush's mass
 distribution and must be checked with the physical brush.
 
-The slim airflow winner uses four phase-staggered dashed helices with 3.5 mm
-rounded openings, 48 mm pitch, and 32° curved dashes. It stops exactly 10 mm
-below the top, stays 6 mm above the lower grip transition, and provides about
-3,641 mm² of opening (17.5% of the ventilated wall) while preserving a 4.01 mm
-effective ligament. The stand retains its original three-track 58 mm pattern.
+The slim airflow winner uses twenty phase-staggered steep tracks with 3.0 mm
+rounded openings, 340 mm pitch, and 18° curved dashes. Each opening rises at
+58.3°, replacing the failed long horizontal roofs with short cap bridges under
+5 mm. The vents stop exactly 10 mm below the top, stay 6 mm above the lower
+grip transition, and provide about 4,382 mm² of opening (20.2% of the
+ventilated wall) while preserving at least 4 mm ligament. The stand retains its
+original three-track 58 mm pattern.
 
 Insert the rounded brush-head tip through the rounded upper collar until it
 reaches the tip clearance above the closed bottom. The handle remains outside.
-The current path is 61.5 mm at the locking mouth, 59.5 mm at the first grip,
-65.5 mm through the main chamber, and 59.5 mm at the tip grip. The 63.5 mm
-relaxed bristle envelope is captured by 1 mm per side at the mouth and
-compresses locally by 2 mm per side at both internal grips, while the rigid
-barrel and handle clear the full insertion path.
+The revised slim path is 63.0 mm at the locking mouth, 61.0 mm at the first
+grip, 66.0 mm through the main chamber, and 61.0 mm at the tip grip. This adds
+1.5 mm diametral relief throughout the comb path: the 63.5 mm relaxed bristle
+envelope is captured by 0.25 mm per side at the mouth and compresses locally by
+1.25 mm per side at both internal grips. The rigid barrel and handle clear the
+full insertion path.
 
 The vertical cut shown in the inspection PNGs exists only to reveal the warped
 interior. Both generated STL options are complete, uncut printable shells.
 
-The current 130 mm bristle-head length is an estimate made by scaling two
+The current slim 146 mm protected head length combines the first 5 mm increase
+with another 11 mm above the now 1 mm thinner base. The resulting case is 152
+mm tall, exactly 10 mm taller overall than the preceding revision. The original
+130 mm estimate came from scaling two
 side-on photos against the brush's known overall length. Replace it with a
 direct physical measurement before the final full-length print.

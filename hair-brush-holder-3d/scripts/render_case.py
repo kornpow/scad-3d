@@ -69,6 +69,8 @@ def parse_metrics(renderer_output: str) -> dict[str, float]:
         "vent_tracks",
         "vent_helix_pitch",
         "vent_dash_angle",
+        "vent_overhang_angle",
+        "vent_track_ligament",
         "vent_top_solid_band",
         "tip_clearance",
     }
@@ -87,7 +89,7 @@ def bottom_face_area(path: Path, tolerance: float = 1e-5) -> float:
     return area
 
 
-def validate_manifold(path: Path, precision: int = 6) -> None:
+def validate_manifold(path: Path, precision: int = 7) -> None:
     edge_counts: Counter[tuple[tuple[float, ...], tuple[float, ...]]] = Counter()
     for triangle in stl_triangles(path):
         vertices = [tuple(round(value, precision) for value in vertex) for vertex in triangle]
@@ -147,13 +149,13 @@ def validate_geometry(
         raise RuntimeError("ventilation pattern has insufficient open area")
     if metrics["vent_top_solid_band"] < 5:
         raise RuntimeError("ventilation does not preserve the locking-mouth crown")
-    if abs(metrics["body_outer_diameter"] - 68.1) > 0.02 and abs(
+    if abs(metrics["body_outer_diameter"] - 67.8) > 0.02 and abs(
         metrics["base_diameter"] - 105.9
     ) > 0.02:
         raise RuntimeError("case exterior does not match a supported stand/slim variant")
     if metrics["base_diameter"] < 70:
-        if metrics["vent_tracks"] != 4:
-            raise RuntimeError("slim case must use four helical vent tracks")
+        if metrics["vent_tracks"] != 20:
+            raise RuntimeError("slim case must use twenty self-supporting vent tracks")
         if metrics["vent_effective_ligament"] < 4:
             raise RuntimeError("slim vent ligament is below 4 mm")
         if require_final_airflow and metrics["vent_area"] < 3200:
@@ -162,6 +164,10 @@ def validate_geometry(
             raise RuntimeError("slim airflow ratio is below 16%")
         if metrics["vent_lower_clearance"] < 6:
             raise RuntimeError("slim vents enter the lower grip transition clearance")
+        if metrics["vent_overhang_angle"] < 55:
+            raise RuntimeError("slim vents are too shallow for support-free printing")
+        if metrics["vent_track_ligament"] < 4:
+            raise RuntimeError("adjacent slim vent tracks leave less than 4 mm")
         if abs(metrics["vent_top_solid_band"] - 10) > 0.001:
             raise RuntimeError("slim locking crown is not exactly 10 mm")
 
@@ -198,6 +204,7 @@ def validate_geometry(
         f"approximately {metrics['vent_area']:.0f} mm^2 total open area, "
         f"{metrics['vent_open_ratio']:.1%} of ventilated wall, "
         f"{metrics['vent_effective_ligament']:.2f} mm minimum ligament, "
+        f"{metrics['vent_overhang_angle']:.1f} degree self-supporting rise, "
         f"{metrics['vent_top_solid_band']:.1f} mm solid mouth crown passed"
     )
     return mesh_bounds
@@ -302,8 +309,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--retention-diameter",
         type=float,
-        choices=(57.5, 59.5, 61.5),
-        help="Fit-coupon ID in mm: 61.5 gentle, 59.5 medium, 57.5 firm",
+        choices=(57.5, 59.5, 61.0, 61.5),
+        help="Grip ID in mm: 61.5 gentle, 61.0 relieved default, 59.5 medium, 57.5 firm",
     )
     parser.add_argument(
         "--variant",

@@ -123,6 +123,13 @@ spiral. When the spiral itself is the visual feature, construct each opening as
 short connected segments that follow the cylindrical helix, then preserve a
 constant angular gap and axial safety bands around load-bearing regions.
 
+A long rounded slot with a shallow axis still has a long unsupported roof and
+can produce hanging strands even when slicer supports are disabled. For an
+upright shell that must print support-free, make each slot axis steep enough for
+the material's overhang capability so only the short cap width bridges. Verify
+the angle in geometry and inspect the real sliced G-code's external bridge
+spans; do not infer support-free behavior from the cutout's rounded ends.
+
 For a closed-bottom slide-in case, verify more than overall mesh bounds. Check
 that the interior void starts above Z=0, openings cannot intersect the bottom,
 and the exported STL contains the expected bottom-face area. Validate the whole
